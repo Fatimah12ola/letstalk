@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TikTok API Video UI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <h2>TikTok-Style API Video Gallery</h2>
+  <button onclick="document.getElementById('fileInput').click()">Upload</button>
+</header>
+
+<input id="fileInput" type="file" accept="video/*" multiple style="display:none">
+
+<div id="uploadArea">Drag & Drop videos here or click Upload</div>
+
+<h3 class="section-title">Videos</h3>
+<div id="gallery"></div>
+
+<!-- Modal -->
+<div id="modal">
+  <div id="modalContent">
+    <button onclick="closeModal()" class="close-btn">Close</button>
+    <video id="modalVideo" controls></video>
+  </div>
+</div>
+
+<script>
+/* ===============================
+   SETTINGS — CHANGE API ENDPOINTS
+   =============================== */
+
+const API_UPLOAD = "https://prod-06.polandcentral.logic.azure.com:443/workflows/47403d4633b4452e8776f4e1c1f4a907/triggers/When_an_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_an_HTTP_request_is_received%2Frun&sv=1.0&sig=ES_zGQv5ZGuiXv21TGOubbAG4FhiS-15E7IYqtFfqHM";
+const API_FETCH  = "https://prod-17.polandcentral.logic.azure.com:443/workflows/a55f6c1537754e99b1a365c43838ab4a/triggers/When_an_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_an_HTTP_request_is_received%2Frun&sv=1.0&sig=PDmGruaaAeniLUjbQ4H-xynUADs0L9Kd-ewSdPEceV4";
+
+/* ===============================
+   DOM ELEMENTS
+   =============================== */
+const fileInput   = document.getElementById("fileInput");
+const uploadArea  = document.getElementById("uploadArea");
+const gallery     = document.getElementById("gallery");
+const modal       = document.getElementById("modal");
+const modalVideo  = document.getElementById("modalVideo");
+
+/* ===============================
+   EVENT LISTENERS
+   =============================== */
+
+// Select file upload
+fileInput.addEventListener("change", (e) => uploadFiles(e.target.files));
+
+// Drag & drop
+uploadArea.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  uploadArea.classList.add("dragging");
+});
+
+uploadArea.addEventListener("dragleave", () =>
+  uploadArea.classList.remove("dragging")
+);
+
+uploadArea.addEventListener("drop", (e) => {
+  e.preventDefault();
+  uploadArea.classList.remove("dragging");
+  uploadFiles(e.dataTransfer.files);
+});
+
+/* ===============================
+   UPLOAD TO API
+   =============================== */
+
+async function uploadFiles(files) {
+  for (let file of files) {
+    // if (!file.type.startsWith("video/")) continue;
+
+    const form = new FormData();
+    form.append("File", file);
+    form.append("fileName", "test video");
+    form.append("userID", "1");
+    form.append("userName", "fatimah");
+
+
+
+    // Show temp card
+    const tempId = "temp_" + Date.now();
+    addVideoCard(URL.createObjectURL(file), tempId, true);
+
+    // Upload to API
+    const res = await fetch(API_UPLOAD, {
+      method: "POST",
+      body: form
+    });
+
+    const data = await res.json();
+
+    // API returns: { id, url, thumbnail? }
+    replaceTempCard(tempId, data.url, data.id);
+  }
+}
+
+/* ===============================
+   FETCH VIDEOS FROM API
+   =============================== */
+
+async function loadVideos() {
+  const res = await fetch(API_FETCH);
+  const videos = await res.json();
+
+  gallery.innerHTML = "";
+
+  videos.forEach(v => {
+    addVideoCard(v.url, v.id);
+  });
+}
+
+loadVideos();
+
+/* ===============================
+   RENDER VIDEO CARD
+   =============================== */
+function addVideoCard(url, id, isUploading = false) {
+  const card = document.createElement("div");
+  card.className = "video-card";
+  card.id = "video_" + id;
+
+  card.innerHTML = `
+    <video src="${url}" muted></video>
+
+    <div class="actions">
+      ${isUploading ? `<span class="uploading">Uploading...</span>` : `
+      <button onclick="openModal('${url}')">View</button>
+      `}
+    </div>
+  `;
+
+  const videoEl = card.querySelector("video");
+
+  // Hover autoplay
+  videoEl.addEventListener("mouseenter", () => videoEl.play());
+  videoEl.addEventListener("mouseleave", () => {
+    videoEl.pause();
+    videoEl.currentTime = 0;
+  });
+
+  gallery.prepend(card);
+}
+
+/* Replace temp thumbnail after real upload */
+function replaceTempCard(tempId, realUrl, realId) {
+  const tempCard = document.getElementById("video_" + tempId);
+  if (!tempCard) return;
+
+  tempCard.id = "video_" + realId;
+  tempCard.querySelector("video").src = realUrl;
+
+  tempCard.querySelector(".actions").innerHTML =
+    `<button onclick="openModal('${realUrl}')">View</button>`;
+}
+
+/* ===============================
+   MODAL VIDEO VIEWER
+   =============================== */
+
+function openModal(url) {
+  modalVideo.src = url;
+  modal.style.display = "flex";
+  modalVideo.play();
+}
+
+function closeModal() {
+  modal.style.display = "none";
+  modalVideo.pause();
+}
+</script>
+
+</body>
+</html>
